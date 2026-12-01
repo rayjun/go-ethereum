@@ -141,9 +141,9 @@ func (ctx *generatorContext) reopenIterator(kind string) {
 		ctx.storage = newHoldableIterator(memorydb.New().NewIterator(nil, nil))
 		return
 	}
-	next := iter.Key()
+	next := bytes.Clone(iter.Key()[1:])
 	iter.Release()
-	ctx.openIterator(kind, next[1:])
+	ctx.openIterator(kind, next)
 }
 
 // close releases all the held resources.

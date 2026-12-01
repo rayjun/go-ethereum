@@ -22,6 +22,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/rawdb"
+	"github.com/ethereum/go-ethereum/ethdb"
 )
 
 func TestIteratorHold(t *testing.T) {
@@ -86,6 +87,30 @@ func TestIteratorHold(t *testing.T) {
 	db.Close()
 }
 
+type recyclingIteratorDB struct{ ethdb.KeyValueStore }
+
+func (db recyclingIteratorDB) NewIterator(prefix, start []byte) ethdb.Iterator {
+	return &recyclingIterator{Iterator: db.KeyValueStore.NewIterator(prefix, start)}
+}
+
+type recyclingIterator struct {
+	ethdb.Iterator
+	key []byte
+}
+
+func (it *recyclingIterator) Key() []byte {
+	it.key = append(it.key[:0], it.Iterator.Key()...)
+	if len(it.key) == 0 {
+		return nil
+	}
+	return it.key
+}
+
+func (it *recyclingIterator) Release() {
+	clear(it.key)
+	it.Iterator.Release()
+}
+
 func TestReopenIterator(t *testing.T) {
 	var (
 		content = map[common.Hash]string{
@@ -118,7 +143,8 @@ func TestReopenIterator(t *testing.T) {
 		}
 	}
 	// Iterate over the database with the given configs and verify the results
-	ctx, idx := newGeneratorContext(&generatorStats{}, db, nil, nil), -1
+	ctx, idx := newGeneratorContext(&generatorStats{}, recyclingIteratorDB{db}, nil, nil), -1
+	defer ctx.close()
 
 	idx++
 	ctx.account.Next()
